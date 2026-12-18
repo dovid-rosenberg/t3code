@@ -398,6 +398,9 @@ import {
   shouldShowThreadErrorBanner,
 } from "./chat/ThreadErrorBanner";
 import { QueuedRunsControl, type QueuedRunsControlHandle } from "./chat/QueuedRunsControl";
+// TASKHUB: Asana/GitLab task layer, see apps/web/src/taskhub/FORK.md
+import { TaskHubStagePill } from "~/taskhub/header";
+import { TaskHubPanel, TaskHubSuggestions } from "~/taskhub/panel";
 import { useThreadLinkedPullRequest } from "./pullRequest/useThreadLinkedPullRequest";
 import { useProactivePanels } from "../hooks/useProactivePanels";
 import { useIncrementalTimelineEntries } from "../hooks/useIncrementalTimelineEntries";
@@ -4055,7 +4058,10 @@ export default function ChatView(props: ChatViewProps) {
                 ? { onOpenProjectSettings: handleOpenDraftProjectSettingsStable }
                 : {})}
               {...(threadFindEnabled ? { onFindInThread: openThreadFindStable } : {})}
-            />
+            >
+              {isServerThread ? <TaskHubStagePill thread={activeThread} /> : null}
+              {/* TASKHUB */}
+            </ChatHeader>
           </header>
         )}
 
@@ -4293,6 +4299,10 @@ export default function ChatView(props: ChatViewProps) {
                           aria-busy={queuedRunEdit.isSaving}
                         >
                           <div className="relative z-10">
+                            {/* TASKHUB */}
+                            {isServerThread && !embedded ? (
+                              <TaskHubSuggestions thread={activeThread} composerRef={composerRef} />
+                            ) : null}
                             {showProviderSubagentBar ? (
                               <ProviderSubagentBar
                                 provider={selectedProviderEntry ?? null}
@@ -4707,6 +4717,10 @@ export default function ChatView(props: ChatViewProps) {
         ) : null}
       </div>
 
+      {/* TASKHUB */}
+      {isServerThread && !embedded ? (
+        <TaskHubPanel thread={activeThread} composerRef={composerRef} />
+      ) : null}
       {rightPanelPresent && activeThreadRef && !embedded ? (
         <ChatRightPanel
           ref={rightPanelTabsRef}
