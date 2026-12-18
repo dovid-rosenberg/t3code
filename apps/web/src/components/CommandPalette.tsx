@@ -204,6 +204,7 @@ import {
   newProjectId,
 } from "../lib/utils";
 import { buildThreadRouteParams } from "../threadRoutes";
+import { useTaskHubPaletteItems } from "~/taskhub/commands"; // TASKHUB
 import {
   applyWslEnvironmentConfiguration,
   parseWslUncPath,
@@ -472,6 +473,7 @@ function OpenCommandPaletteDialog(props: {
   const messages = useMessages();
   const router = useRouter();
   const navigate = useNavigate();
+  const taskHubItems = useTaskHubPaletteItems(); // TASKHUB
   const pathname = useLocation({ select: (location) => location.pathname });
   const { openChildSearch, setOpen } = props;
   const { environments } = useEnvironments();
@@ -1549,6 +1551,7 @@ function OpenCommandPaletteDialog(props: {
   };
 
   const actionItems: Array<CommandPaletteActionItem | CommandPaletteSubmenuItem> = [];
+  actionItems.push(...taskHubItems); // TASKHUB
 
   if (projects.length > 0) {
     const activeProjectTitle =
