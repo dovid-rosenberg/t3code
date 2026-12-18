@@ -302,6 +302,14 @@ import {
   SidebarSectionHeader,
   SidebarSectionPlaceholder,
 } from "./sidebar/SidebarListMarkers";
+// TASKHUB: Asana/GitLab task layer, see apps/web/src/taskhub/FORK.md
+import {
+  TaskHubSidebarBar,
+  TaskHubStageHeader,
+  useTaskHubActiveOrder,
+  useTaskHubWorkScope,
+} from "~/taskhub/sidebar";
+import { useTaskHubShortcuts } from "~/taskhub/commands";
 
 declare module "@tanstack/react-router" {
   interface HistoryState {
@@ -534,6 +542,7 @@ function useSidebarThreads(input: {
   readonly folderGroups: readonly SidebarProjectSnapshot[] | null;
   // Keeps folders with no active threads, so a project the user filtered to or pinned can start one.
   readonly keepEmptyFolders: (group: SidebarProjectSnapshot) => boolean;
+  readonly taskHubWork: boolean; // TASKHUB
 }) {
   const {
     projectScopeKey,
@@ -589,17 +598,21 @@ function useSidebarThreads(input: {
       ? settledTail.count
       : THREAD_LIST_SETTLED_INITIAL_COUNT;
 
-  const partition = partitionSidebarThreads({
-    threads,
-    scopedProjectKeys,
-    delegatedUnderParent,
-    serverConfigs,
-    connectedEnvironmentIds,
-    optimisticDrop,
-    workingShelfEnabled,
-    sortActiveBySend: folderGroups !== null,
-    clockKey: `${snoozeWakeClock}:${inboxReturnsVersion}`,
-  });
+  const taskHubOrder = useTaskHubActiveOrder(input.taskHubWork); // TASKHUB
+  const partition = taskHubOrder(
+  partitionSidebarThreads({
+      threads,
+      scopedProjectKeys,
+      delegatedUnderParent,
+      serverConfigs,
+      connectedEnvironmentIds,
+      optimisticDrop,
+      workingShelfEnabled,
+      sortActiveBySend: folderGroups !== null,
+      clockKey: `${snoozeWakeClock}:${inboxReturnsVersion}`,
+    }),
+    routeRowThreadKey,
+  ); // TASKHUB
 
   const { pinnedThreads, activeThreads, workingThreads, snoozedThreads, settledThreads } =
     partition;
@@ -1238,6 +1251,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     excludedEnvironmentIds.size === 0
       ? allThreads
       : allThreads.filter((thread) => !excludedEnvironmentIds.has(thread.environmentId));
+  useTaskHubShortcuts(); // TASKHUB
   const promotingDraftThreadKeys = usePromotingDraftThreadKeys();
   const listedThreads =
     promotingDraftThreadKeys.length === 0
@@ -1300,6 +1314,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       sidebarProjectScopeKeys: [...keys],
     });
   });
+  const taskHubWork = useTaskHubWorkScope(projectGroups, projectScopeKeys, setProjectScopeKeys); // TASKHUB
   const toggleProjectScopeKey = useStableCallback((key: string) =>
     setProjectScopeKeys(
       projectScopeKeys.includes(key)
@@ -1504,6 +1519,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           [...scopeGroups, ...projectGroups.filter((project) => project.archived)]
         : scopedProjectGroups
       : null,
+    taskHubWork: taskHubWork.active, // TASKHUB
     keepEmptyFolders: (group) =>
       scopedProjectGroups.length > 0 || (group.pinned && !group.archived),
   });
@@ -3799,6 +3815,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               activeSearchResultIndex={activeSearchResultIndex}
               onClearSearch={clearThreadSearch}
             />
+            <TaskHubSidebarBar work={taskHubWork} /> {/* TASKHUB */}
           </SidebarGroup>
         }
       >
@@ -4212,6 +4229,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         onFileDropDraft={handleFileDrop}
                       />,
                     ];
+                    let taskHubPreviousActive: EnvironmentThreadShell | null = null; // TASKHUB
                     for (const item of sidebarListItems) {
                       if (item.kind === "group") {
                         const outline = groupOutlines.get(item.key);
@@ -4300,8 +4318,20 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                       if (item.kind === "thread") {
                         // Folders draw active rows in their own place below.
                         if (projectFolders !== null && item.section === "active") continue;
-                        if (!item.hidden)
-                          items.push(renderThreadRow(threadByKey.get(item.key)!, item.section));
+                        if (item.hidden) continue;
+                        const thread = threadByKey.get(item.key)!;
+                        // TASKHUB: Asana column heading above each column's first Active row
+                        if (item.section === "active" && taskHubWork.active) {
+                          items.push(
+                            <TaskHubStageHeader
+                              key={`taskhub-stage:${item.key}`}
+                              thread={thread}
+                              previous={taskHubPreviousActive}
+                            />,
+                          );
+                          taskHubPreviousActive = thread;
+                        }
+                        items.push(renderThreadRow(thread, item.section));
                         continue;
                       }
                       if (projectFolders !== null && item.marker === "active-placeholder") {
