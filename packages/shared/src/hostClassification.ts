@@ -132,7 +132,12 @@ const PRIVATE_FAVICON_TLDS = [
   ".private",
   ".test",
 ];
-const INTERNAL_HOST_LABELS: ReadonlySet<string> = new Set(["corp", "internal", "intranet"]);
+const INTERNAL_HOST_LABELS: ReadonlySet<string> = new Set([
+  "corp",
+  "develop",
+  "internal",
+  "intranet",
+]);
 
 export const isPublicFaviconHost = (host: string): boolean => {
   // One trailing DNS dot is valid; repeated dots can conceal legacy numeric addresses.
