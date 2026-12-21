@@ -134,7 +134,8 @@ const RENDER_SCALE = 2;
 // 30 fps however many unacked frames the host allows (headless Chromium three, desktop one).
 const SCREENCAST_ACK_INTERVAL_MS = 33;
 const SCREENCAST_SETTLE_MS = 200;
-const SCREENCAST_MOTION_FRAMES = 4;
+// TASKHUB: local-only fork, so never drop to the blurry low-res stream (it flaps on busy pages like Asana).
+const SCREENCAST_MOTION_FRAMES = Number.POSITIVE_INFINITY;
 const SCREENCAST_MOTION_WINDOW_MS = 300;
 const SCREENCAST_MOTION_QUALITY = 50;
 const HOST_RECONNECT_DELAY = "1 second";
