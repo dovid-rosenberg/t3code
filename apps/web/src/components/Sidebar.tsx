@@ -600,7 +600,7 @@ function useSidebarThreads(input: {
 
   const taskHubOrder = useTaskHubActiveOrder(input.taskHubWork); // TASKHUB
   const partition = taskHubOrder(
-  partitionSidebarThreads({
+    partitionSidebarThreads({
       threads,
       scopedProjectKeys,
       delegatedUnderParent,

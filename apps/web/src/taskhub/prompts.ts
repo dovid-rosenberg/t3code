@@ -1,23 +1,14 @@
-import type { Discussion, Job, MrDetail, TaskDetail } from "./api";
+import type { MrSummary, TaskDetail } from "./api";
 
-const quote = (s: string) =>
-  s
-    .trim()
-    .split("\n")
-    .map((l) => `> ${l}`)
-    .join("\n");
-const where = (d: Discussion) =>
-  d.filePath ? ` on ${d.filePath}${d.line ? `:${d.line}` : ""}` : "";
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 export const prompts = {
-  fixComment: (mr: MrDetail, d: Discussion) =>
-    `Address ${d.author}'s review comment on ${mr.ref}${where(d)} (${d.url}):\n\n${quote(d.body)}\n\nMake the change and tell me what you did. Don't reply on GitLab.`,
-  draftReply: (mr: MrDetail, d: Discussion) =>
-    `Draft a reply to ${d.author}'s comment on ${mr.ref}${where(d)} (${d.url}):\n\n${quote(d.body)}\n\nShow me the draft. Don't post it.`,
-  fixJob: (mr: MrDetail, j: Job) =>
-    `The \`${j.name}\` job failed on ${mr.ref} (${j.url}).${j.failureSummary ? `\n\n\`\`\`\n${j.failureSummary}\n\`\`\`` : ""}\n\nMore with \`taskhub job-log ${mr.iid} ${j.id}\` or \`glab ci trace ${j.id}\`. Find the cause and fix it.`,
-  rebase: (mr: MrDetail) =>
-    `${mr.ref} (${mr.sourceBranch}) is ${mr.behind ?? "some"} commits behind ${mr.targetBranch}. Rebase it on origin/${mr.targetBranch}, resolve any conflicts, run the tests, and ask me before force-pushing.`,
+  fixComments: (mr: MrSummary) =>
+    `${mr.ref} has ${plural(mr.unresolved, "unresolved review thread")}. Read them with \`glab mr view ${mr.url} --unresolved\`. Make the changes they ask for and tell me what you did. For any you disagree with, draft a reply and show me. Don't post on GitLab.`,
+  fixPipeline: (mr: MrSummary) =>
+    `The pipeline failed on ${mr.ref} (${mr.url}/pipelines). Get the failed jobs' summaries with \`taskhub job-log ${mr.iid}\` (full logs: \`glab ci trace <job-id>\`). Find the cause and fix it.`,
+  rebase: (mr: MrSummary) =>
+    `${mr.ref} (${mr.sourceBranch}) needs a rebase on ${mr.targetBranch}. Rebase it on origin/${mr.targetBranch}, resolve any conflicts, run the tests, and ask me before force-pushing.`,
   qaHandoff: (t: TaskDetail) =>
     `This task just moved to Test. Draft the QA handoff comment for the Asana task "${t.name}": what changed, how to test it, and anything risky, based on ${t.mrs
       .filter((m) => m.state !== "closed")

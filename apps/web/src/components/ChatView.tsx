@@ -4234,6 +4234,10 @@ export default function ChatView(props: ChatViewProps) {
             </ChatHeader>
           </header>
         )}
+        {/* TASKHUB */}
+        {isServerThread && !embedded ? (
+          <TaskHubPanel thread={activeThread} composerRef={composerRef} />
+        ) : null}
 
         <div className="relative flex min-h-0 min-w-0 flex-1">
           <ThreadFindCanvas
@@ -4890,10 +4894,6 @@ export default function ChatView(props: ChatViewProps) {
         ) : null}
       </div>
 
-      {/* TASKHUB */}
-      {isServerThread && !embedded ? (
-        <TaskHubPanel thread={activeThread} composerRef={composerRef} />
-      ) : null}
       {rightPanelPresent && activeThreadRef && !embedded ? (
         <ChatRightPanel
           ref={rightPanelTabsRef}

@@ -1,18 +1,18 @@
 /* oxlint-disable t3code/no-untranslated-copy, t3code/no-native-title-tooltip -- personal fork layer: English-only copy, plain title hints (see FORK.md) */
-import {
-  ChevronRightIcon,
-  ExternalLinkIcon,
-  PlayIcon,
-  RotateCcwIcon,
-  SquareIcon,
-  XIcon,
-} from "lucide-react";
+import { PlayIcon, RotateCcwIcon, SquareIcon, XIcon } from "lucide-react";
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import type { ThreadId } from "@t3tools/contracts";
 import { useEffect, useState, type RefObject } from "react";
+import { openPreviewSession } from "~/components/preview/openPreviewSession";
+import { readThreadPreviewState } from "~/previewStateStore";
+import { useRightPanelStore } from "~/rightPanelStore";
+import { previewEnvironment } from "~/state/preview";
+import { useAtomCommand } from "~/state/use-atom-command";
 import type { ChatComposerHandle } from "~/components/chat/ChatComposer";
 import { cn } from "~/lib/utils";
+import { Popover, PopoverPopup, PopoverTrigger } from "~/components/ui/popover";
 import {
   th,
-  type MrDetail,
   type RunApp,
   type RunState,
   type RunView,
@@ -23,7 +23,7 @@ import {
 import { prompts } from "./prompts";
 import { resolveTask, useIsWorkThread, type ThreadLike } from "./resolve";
 import { TaskSearch } from "./search";
-import { MrChip, useTaskHubData } from "./sidebar";
+import { useTaskHubData } from "./sidebar";
 import { refreshDetail, refreshTasks, useTaskHub, watchDetail } from "./store";
 
 type Send = (text: string) => void;
@@ -56,7 +56,7 @@ export function TaskHubPanel(props: PanelProps) {
   return useIsWorkThread(props.thread) ? <Panel {...props} /> : null;
 }
 
-/** Collapsible right-hand task panel, beside T3's own right panel. */
+/** One-row task strip under the chat header; the Asana and GitLab pages open in T3's browser panel. */
 function Panel(props: PanelProps) {
   const send = composerSender(props.composerRef);
   const open = useTaskHub((s) => s.prefs.panelOpen);
@@ -64,18 +64,18 @@ function Panel(props: PanelProps) {
   const task = useTaskDetail(props.thread);
   if (!open) return null;
   return (
-    <aside className="flex w-80 shrink-0 flex-col overflow-y-auto border-l bg-background pt-12 text-sm">
+    <div className="border-b bg-background px-3 py-1.5 text-xs">
       {online === false ? (
-        <p className="p-3 text-muted-foreground text-xs">
+        <p className="text-muted-foreground">
           The taskhub service isn't reachable. Start it with{" "}
           <code>launchctl kickstart gui/$UID/com.taskhub.service</code>.
         </p>
       ) : task ? (
-        <TaskBody task={task} thread={props.thread} send={send} />
+        <TaskStrip task={task} thread={props.thread} send={send} />
       ) : (
         <LinkTask thread={props.thread} />
       )}
-    </aside>
+    </div>
   );
 }
 
@@ -102,18 +102,6 @@ function LinkTask({ thread }: { thread: ThreadLike }) {
   );
 }
 
-function Section(props: { title: string; children: React.ReactNode; right?: React.ReactNode }) {
-  return (
-    <section className="flex flex-col gap-1.5 border-t px-3 py-2.5">
-      <h3 className="flex items-center justify-between font-medium text-muted-foreground text-xs uppercase tracking-wide">
-        {props.title}
-        {props.right}
-      </h3>
-      {props.children}
-    </section>
-  );
-}
-
 export function Chip(props: { onClick: () => void; children: React.ReactNode; title?: string }) {
   return (
     <button
@@ -127,140 +115,165 @@ export function Chip(props: { onClick: () => void; children: React.ReactNode; ti
   );
 }
 
-function TaskBody({ task, thread, send }: { task: TaskDetail; thread: ThreadLike; send: Send }) {
+const STRIP_BUTTON =
+  "flex shrink-0 items-center gap-1.5 rounded border px-2 py-0.5 hover:bg-accent";
+
+/** The run's overall state, worst first, for the strip button. */
+function runState(run: RunView): RunState {
+  const states = run.apps.map((a) => a.state);
+  return (["crashed", "starting", "running"] as const).find((s) => states.includes(s)) ?? "stopped";
+}
+const RUN_LABEL: Record<RunState, string> = {
+  crashed: "Crashed",
+  starting: "Starting",
+  running: "Running",
+  stopped: "Run",
+};
+
+function TaskStrip({ task, thread, send }: { task: TaskDetail; thread: ThreadLike; send: Send }) {
+  const openPages = useOpenTaskPages(task, thread);
   const worktree =
     thread.worktreePath ?? task.threads.find((t) => t.worktreePath)?.worktreePath ?? null;
-  const openMrs = task.mrs.filter((m) => m.state !== "closed");
+  const servicesUp = task.services.filter((s) => s.state === "running").length;
   return (
     <>
-      <header className="flex flex-col gap-1 p-3">
-        <a
-          href={task.url ?? undefined}
-          target="_blank"
-          rel="noreferrer"
-          className="font-medium leading-snug hover:underline"
-        >
-          {task.name}
-        </a>
-        <p className="flex flex-wrap items-center gap-x-2 text-muted-foreground text-xs">
-          <span style={{ color: task.color ?? undefined }}>{task.stageName ?? "No column"}</span>
-          {task.assignee ? <span>{task.assignee}</span> : null}
-          {task.subtasks.total ? (
-            <span>
-              {task.subtasks.done}/{task.subtasks.total} subtasks
-            </span>
-          ) : null}
-          {task.followsParent ? <span>follows parent</span> : null}
-        </p>
-        {task.movedBy ? (
-          <p className="text-warning text-xs">
-            Moved to {task.movedBy.to} by {task.movedBy.name}
-          </p>
-        ) : null}
-        <div className="flex flex-wrap gap-1 pt-1">
-          {worktree ? (
-            <button
-              type="button"
-              className="rounded border px-2 py-0.5 text-xs hover:bg-accent"
-              onClick={() =>
-                void act(task.gid, () => th("POST", "/open/editor", { path: worktree }))
-              }
-            >
-              Open in Zed
-            </button>
-          ) : null}
+      {/* One fixed-height line: a wrapping strip resized the chat on every width change. */}
+      <div className="flex items-center gap-1.5 overflow-x-auto whitespace-nowrap [scrollbar-width:none]">
+        <button type="button" className={STRIP_BUTTON} onClick={() => void openPages()}>
+          Open Asana &amp; MRs
+        </button>
+        {worktree ? (
           <button
             type="button"
-            className="rounded border px-2 py-0.5 text-xs hover:bg-accent"
-            onClick={() => void act(task.gid, () => th("POST", `/tasks/${task.gid}/open-links`))}
+            className={STRIP_BUTTON}
+            onClick={() => void act(task.gid, () => th("POST", "/open/editor", { path: worktree }))}
           >
-            Open all links
+            Zed
           </button>
-        </div>
-      </header>
-
-      {task.blocked ? (
-        <Section title="Blocked">
-          <p className="text-xs">{task.blocked.reason}</p>
-          {task.blocked.lastResult ? (
-            <p className="text-muted-foreground text-xs">Last check: {task.blocked.lastResult}</p>
-          ) : null}
-          <div>
+        ) : null}
+        {task.run ? (
+          <Popover>
+            <PopoverTrigger render={<button type="button" className={STRIP_BUTTON} />}>
+              {runState(task.run) === "stopped" ? (
+                <PlayIcon className="size-3" />
+              ) : (
+                <span className={stateDot(runState(task.run))} />
+              )}
+              {task.run.busy ?? RUN_LABEL[runState(task.run)]}
+              {task.run.slot ? ` · slot ${task.run.slot}` : ""} ▾
+            </PopoverTrigger>
+            <PopoverPopup align="start" padding="compact" width="lg">
+              <RunSection gid={task.gid} run={task.run} />
+            </PopoverPopup>
+          </Popover>
+        ) : null}
+        {task.services.length ? (
+          <Popover>
+            <PopoverTrigger render={<button type="button" className={STRIP_BUTTON} />}>
+              Services
+              {servicesUp ? <span className="text-success">· {servicesUp} up</span> : null} ▾
+            </PopoverTrigger>
+            <PopoverPopup align="start" padding="compact" width="lg">
+              <div className="flex flex-col gap-1.5">
+                {task.services.map((s) => (
+                  <ServiceRow key={s.name} gid={task.gid} service={s} />
+                ))}
+              </div>
+            </PopoverPopup>
+          </Popover>
+        ) : null}
+        {task.blocked ? (
+          <span
+            className="flex items-center gap-1 text-warning"
+            title={task.blocked.lastResult ?? undefined}
+          >
+            Blocked: {task.blocked.reason}
             <Chip
               onClick={() => void act(task.gid, () => th("DELETE", `/tasks/${task.gid}/block`))}
             >
               Unblock
             </Chip>
-          </div>
-        </Section>
-      ) : null}
-
-      {task.done || task.stage === "test" ? (
-        <Section title={task.done ? "Done" : "Test"}>
-          <div className="flex flex-wrap gap-1">
-            {task.stage === "test" && !task.done ? (
-              <Chip onClick={() => send(prompts.qaHandoff(task))}>Draft the QA handoff</Chip>
-            ) : null}
-            {task.done ? (
-              <Chip onClick={() => send(prompts.cleanup(task))}>Clean up this task</Chip>
-            ) : null}
-          </div>
-        </Section>
-      ) : null}
-
-      <Section title={`Merge requests${openMrs.length ? ` (${openMrs.length})` : ""}`}>
-        {task.mrs.length === 0 ? (
-          <p className="text-muted-foreground text-xs">No MRs yet. {task.matchHint}</p>
-        ) : (
-          <MrCards mrs={task.mrs} send={send} />
-        )}
-      </Section>
-
-      {task.run ? <RunSection gid={task.gid} run={task.run} /> : null}
-
-      {task.services.length ? (
-        <Section title="Services">
-          {task.services.map((s) => (
-            <ServiceRow key={s.name} gid={task.gid} service={s} />
-          ))}
-        </Section>
-      ) : null}
-
-      {task.activity.length ? (
-        <Section title="Activity">
-          <ul className="flex flex-col gap-1 text-xs">
-            {task.activity.slice(0, 25).map((a) => (
-              <li key={`${a.at}:${a.kind}:${a.text}`} className="flex gap-2">
-                <span className="shrink-0 text-muted-foreground tabular-nums">
-                  {shortTime(a.at)}
-                </span>
-                <span className="min-w-0">
-                  {a.url ? (
-                    <a href={a.url} target="_blank" rel="noreferrer" className="hover:underline">
-                      {a.text}
-                    </a>
-                  ) : (
-                    a.text
-                  )}
-                  {a.actor && a.actor !== "you" ? (
-                    <span className="text-muted-foreground"> · {a.actor}</span>
-                  ) : null}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </Section>
-      ) : null}
+          </span>
+        ) : null}
+        {task.movedBy ? (
+          <span className="text-warning">
+            Moved to {task.movedBy.to} by {task.movedBy.name}
+          </span>
+        ) : null}
+        <MrActionChips task={task} send={send} />
+        {task.stage === "test" && !task.done ? (
+          <Chip onClick={() => send(prompts.qaHandoff(task))}>Draft the QA handoff</Chip>
+        ) : null}
+        {task.done ? (
+          <Chip onClick={() => send(prompts.cleanup(task))}>Clean up this task</Chip>
+        ) : null}
+      </div>
     </>
   );
 }
 
-const shortTime = (iso: string) => {
-  const d = new Date(iso);
-  return Date.now() - d.getTime() < 86_400_000
-    ? d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
-    : d.toLocaleDateString([], { month: "short", day: "numeric" });
-};
+/** Agent prompts for open MRs: failed pipeline, unresolved comments, rebase. */
+function MrActionChips({ task, send }: { task: TaskDetail; send: Send }) {
+  return task.mrs.flatMap((mr) => {
+    if (mr.state !== "opened") return [];
+    const chips = [];
+    if (mr.pipeline === "failed")
+      chips.push(
+        <Chip key={`${mr.ref}:pipeline`} onClick={() => send(prompts.fixPipeline(mr))}>
+          Fix pipeline ({mr.ref})
+        </Chip>,
+      );
+    if (mr.unresolved > 0)
+      chips.push(
+        <Chip key={`${mr.ref}:comments`} onClick={() => send(prompts.fixComments(mr))}>
+          Address {mr.unresolved} comment{mr.unresolved === 1 ? "" : "s"} ({mr.ref})
+        </Chip>,
+      );
+    if (mr.needsRebase)
+      chips.push(
+        <Chip key={`${mr.ref}:rebase`} onClick={() => send(prompts.rebase(mr))}>
+          Rebase {mr.ref} on {mr.targetBranch}
+        </Chip>,
+      );
+    return chips;
+  });
+}
+
+/** Tab each page was opened in, keyed by thread and page, so a tab redirected to a sign-in page is still reused. */
+const openedTabs = new Map<string, string>();
+
+/** Opens the task's Asana page and open MRs as browser-panel tabs, reusing tabs already on them. */
+function useOpenTaskPages(task: TaskDetail, thread: ThreadLike) {
+  const openPreview = useAtomCommand(previewEnvironment.open, { reportFailure: false });
+  return async () => {
+    const threadRef = scopeThreadRef(thread.environmentId, thread.id as ThreadId);
+    const pages = [
+      { url: task.url, key: task.gid },
+      ...task.mrs
+        .filter((m) => m.state === "opened")
+        .map((m) => ({ url: m.url, key: `/merge_requests/${m.iid}` })),
+    ];
+    const sessions = readThreadPreviewState(threadRef).sessions;
+    const tabs = Object.values(sessions);
+    for (const { url, key } of pages) {
+      if (!url) continue;
+      const remembered = openedTabs.get(`${thread.id}|${key}`);
+      // Otherwise match on the task gid or MR path: the user may have opened the page by hand.
+      const existing =
+        (remembered ? sessions[remembered] : undefined) ??
+        tabs.find((t) => t.navStatus._tag !== "Idle" && t.navStatus.url.includes(key));
+      if (existing) {
+        useRightPanelStore.getState().openBrowser(threadRef, existing.tabId);
+        continue;
+      }
+      const result = await openPreviewSession({ openPreview, threadRef, url });
+      if (result._tag === "Success") {
+        openedTabs.set(`${thread.id}|${key}`, result.value.tabId);
+        useRightPanelStore.getState().openBrowser(threadRef, result.value.tabId);
+      }
+    }
+  };
+}
 
 export function TaskHubSuggestions(props: PanelProps) {
   return useIsWorkThread(props.thread) ? <Suggestions {...props} /> : null;
@@ -305,181 +318,6 @@ function Suggestions(props: PanelProps) {
           </div>
         </div>
       ))}
-    </div>
-  );
-}
-
-function MrCards({ mrs, send }: { mrs: MrDetail[]; send: Send }) {
-  const needy = mrs.find(
-    (m) => m.state === "opened" && (m.pipeline === "failed" || m.unresolved > 0),
-  );
-  const [openRef, setOpenRef] = useState<string | null | undefined>(undefined);
-  const current = openRef === undefined ? (needy?.ref ?? null) : openRef;
-  return (
-    <div className="flex flex-col gap-1.5">
-      {mrs.map((mr) => (
-        <MrCard
-          key={mr.ref}
-          mr={mr}
-          open={current === mr.ref}
-          onToggle={() => setOpenRef(current === mr.ref ? null : mr.ref)}
-          send={send}
-        />
-      ))}
-    </div>
-  );
-}
-
-function MrCard({
-  mr,
-  open,
-  onToggle,
-  send,
-}: {
-  mr: MrDetail;
-  open: boolean;
-  onToggle: () => void;
-  send: Send;
-}) {
-  const failed = mr.jobs.filter((j) => j.status === "failed");
-  const closed = mr.state === "closed";
-  return (
-    <div className={cn("rounded-md border", closed && "opacity-60")}>
-      <button
-        type="button"
-        onClick={onToggle}
-        className="flex w-full items-start gap-1.5 p-2 text-left"
-      >
-        <ChevronRightIcon
-          className={cn("mt-0.5 size-3 shrink-0 transition-transform", open && "rotate-90")}
-        />
-        <span className="flex min-w-0 flex-1 flex-col gap-1">
-          <span className="truncate text-xs">
-            {mr.draft && !/^draft:/i.test(mr.title) ? (
-              <span className="text-muted-foreground">Draft: </span>
-            ) : null}
-            {mr.title}
-          </span>
-          <span className="flex flex-wrap items-center gap-1 text-2xs text-muted-foreground">
-            <MrChip mr={mr} />
-            {mr.state !== "opened" ? <span>{mr.state}</span> : null}
-            {mr.needsRebase && mr.state === "opened" ? (
-              <span className="text-warning">needs rebase</span>
-            ) : null}
-          </span>
-        </span>
-      </button>
-      {open ? (
-        <div className="flex flex-col gap-2 border-t p-2 text-xs">
-          <p className="flex flex-wrap gap-x-2 text-muted-foreground">
-            <span>
-              {mr.sourceBranch} → {mr.targetBranch}
-            </span>
-            {mr.additions !== null ? (
-              <span>
-                <span className="text-success">+{mr.additions}</span>{" "}
-                <span className="text-destructive">−{mr.deletions}</span> · {mr.filesChanged} files
-              </span>
-            ) : null}
-            {mr.behind ? <span className="text-warning">{mr.behind} behind</span> : null}
-          </p>
-          <p className="flex gap-2">
-            <a
-              href={mr.url}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-0.5 hover:underline"
-            >
-              Open MR <ExternalLinkIcon className="size-3" />
-            </a>
-            <a href={mr.diffUrl} target="_blank" rel="noreferrer" className="hover:underline">
-              Changes
-            </a>
-            <span className="text-muted-foreground">
-              linked by {mr.linkSource.replace(/_/g, " ")}
-            </span>
-          </p>
-          {mr.labels.length ? (
-            <p className="flex flex-wrap gap-1">
-              {mr.labels.map((l) => (
-                <span key={l} className="rounded bg-muted px-1">
-                  {l}
-                </span>
-              ))}
-            </p>
-          ) : null}
-
-          {mr.jobs.length ? (
-            <div className="flex flex-col gap-1">
-              <p className="text-muted-foreground">
-                Pipeline {mr.pipeline} · {mr.jobs.filter((j) => j.status === "success").length}{" "}
-                passed{failed.length ? `, ${failed.length} failed` : ""}
-              </p>
-              {failed.map((j) => (
-                <div key={j.id} className="flex flex-col gap-1 rounded bg-destructive/5 p-1.5">
-                  <a
-                    href={j.url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="font-medium text-destructive hover:underline"
-                  >
-                    ✗ {j.name}
-                  </a>
-                  {j.failureSummary ? (
-                    <pre className="max-h-40 overflow-auto whitespace-pre-wrap font-mono text-3xs leading-tight">
-                      {j.failureSummary}
-                    </pre>
-                  ) : null}
-                  {closed ? null : (
-                    <div>
-                      <Chip onClick={() => send(prompts.fixJob(mr, j))}>Fix {j.name} failure</Chip>
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
-          ) : null}
-
-          {mr.approvers.length ? (
-            <p>
-              <span className="text-muted-foreground">Approvals: </span>
-              {mr.approvers.map((a) => a.name).join(", ")}
-            </p>
-          ) : mr.state === "opened" ? (
-            <p className="text-muted-foreground">No approvals yet</p>
-          ) : null}
-
-          {mr.discussions.map((d) => (
-            <div key={d.id} className="flex flex-col gap-1 rounded bg-warning/5 p-1.5">
-              <a
-                href={d.url}
-                target="_blank"
-                rel="noreferrer"
-                className="text-muted-foreground hover:underline"
-              >
-                {d.author}
-                {d.filePath ? ` · ${d.filePath}${d.line ? `:${d.line}` : ""}` : ""}
-              </a>
-              <p className="line-clamp-4 whitespace-pre-wrap">{d.body}</p>
-              <div className="flex gap-1">
-                <Chip onClick={() => send(prompts.fixComment(mr, d))}>Fix comment</Chip>
-                <Chip onClick={() => send(prompts.draftReply(mr, d))}>Draft a reply</Chip>
-              </div>
-            </div>
-          ))}
-
-          {mr.state === "opened" && mr.needsRebase ? (
-            <div>
-              <Chip onClick={() => send(prompts.rebase(mr))}>Rebase on {mr.targetBranch}</Chip>
-            </div>
-          ) : null}
-          {mr.alsoIn.length ? (
-            <p className="text-muted-foreground">
-              Also in: {mr.alsoIn.map((t) => t.name).join(", ")}
-            </p>
-          ) : null}
-        </div>
-      ) : null}
     </div>
   );
 }
@@ -585,11 +423,17 @@ function RunSection({ gid, run }: { gid: string; run: RunView }) {
   const button =
     "flex items-center gap-1 rounded border px-1.5 py-0.5 hover:bg-accent disabled:opacity-50";
   return (
-    <Section
-      title="Run locally"
-      right={
-        canRun ? (
-          <span className="flex items-center gap-1 text-xs">
+    <div className="flex flex-col gap-2 text-xs">
+      <div className="flex items-center gap-2">
+        <span
+          className="min-w-0 flex-1 truncate font-mono text-muted-foreground"
+          title={run.host ?? ""}
+        >
+          {run.host ?? "Run locally"}
+        </span>
+        {run.busy ? <span className="shrink-0 text-warning">{run.busy}</span> : null}
+        {canRun ? (
+          <span className="flex shrink-0 items-center gap-1">
             {anyUp ? (
               <>
                 <button
@@ -626,9 +470,8 @@ function RunSection({ gid, run }: { gid: string; run: RunView }) {
               </button>
             )}
           </span>
-        ) : null
-      }
-    >
+        ) : null}
+      </div>
       {!canRun ? (
         <p className="text-muted-foreground text-xs">
           {run.missing.length
@@ -636,12 +479,7 @@ function RunSection({ gid, run }: { gid: string; run: RunView }) {
             : (run.error ?? "No worktree found for this task.")}
         </p>
       ) : (
-        <div className="flex flex-col gap-1.5 text-xs">
-          <p className="text-muted-foreground">
-            {run.slot ? `Slot ${run.slot} · ` : ""}
-            {run.host}
-            {run.busy ? <span className="ml-1 text-warning">{run.busy}</span> : null}
-          </p>
+        <div className="flex flex-col gap-1.5">
           {run.error ? (
             <pre className="whitespace-pre-wrap rounded bg-destructive/10 p-1.5 font-mono text-3xs text-destructive">
               {run.error}
@@ -651,7 +489,7 @@ function RunSection({ gid, run }: { gid: string; run: RunView }) {
             <RunAppRow key={a.key} gid={gid} app={a} />
           ))}
           {extra.length && run.slot ? (
-            <p className="flex flex-wrap items-center gap-1 text-muted-foreground">
+            <p className="flex flex-wrap items-center gap-1 border-t pt-1.5 text-muted-foreground">
               {feature.every((a) => a.kind === "backend")
                 ? "No portal in this feature. Run one from the main checkout:"
                 : "Also run from the main checkout:"}
@@ -714,7 +552,7 @@ function RunSection({ gid, run }: { gid: string; run: RunView }) {
           ) : null}
         </div>
       )}
-    </Section>
+    </div>
   );
 }
 
