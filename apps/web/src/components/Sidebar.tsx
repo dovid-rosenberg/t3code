@@ -550,16 +550,16 @@ function useSidebarThreads(input: {
   const taskHubOrder = useTaskHubActiveOrder(input.taskHubWork); // TASKHUB
   const partition = taskHubOrder(
     partitionSidebarThreads({
-    threads,
-    scopedProjectKeys,
-    delegatedUnderParent,
-    serverConfigs,
-    connectedEnvironmentIds,
-    optimisticDrop,
-    workingShelfEnabled,
-    sortActiveBySend: folderGroups !== null,
-    clockKey: `${nowMinute}:${snoozeWakeClock}:${inboxReturnsVersion}`,
-  }),
+      threads,
+      scopedProjectKeys,
+      delegatedUnderParent,
+      serverConfigs,
+      connectedEnvironmentIds,
+      optimisticDrop,
+      workingShelfEnabled,
+      sortActiveBySend: folderGroups !== null,
+      clockKey: `${nowMinute}:${snoozeWakeClock}:${inboxReturnsVersion}`,
+    }),
     routeRowThreadKey,
   ); // TASKHUB
 

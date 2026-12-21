@@ -49,6 +49,8 @@ export function useTaskHubWorkScope(
  * Sidebar header strip. Off work: just the Work switch, so the rest of T3 stays stock.
  * On work: sync health, attention filter, grouping toggle, start-from-task.
  */
+const SOURCE_NAMES = { asana: "Asana", gitlab: "GitLab" };
+
 export function TaskHubSidebarBar({ work }: { work: WorkScope }) {
   const data = useTaskHubData();
   const online = useTaskHub((s) => s.online);
@@ -70,23 +72,31 @@ export function TaskHubSidebarBar({ work }: { work: WorkScope }) {
   const state =
     online === false
       ? "offline"
-      : error
-        ? "error"
-        : data && now - oldest > STALE_MS
-          ? "stale"
-          : data
-            ? "ok"
-            : "loading";
+      : error?.[1].rateLimited
+        ? "limited"
+        : error
+          ? "error"
+          : data && now - oldest > STALE_MS
+            ? "stale"
+            : data
+              ? "ok"
+              : "loading";
+  const source = error ? SOURCE_NAMES[error[0] as keyof typeof SOURCE_NAMES] : "";
+  const retry = error?.[1].retryAt
+    ? ` · retrying ${new Date(error[1].retryAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`
+    : "";
   const label =
     state === "offline"
       ? "taskhub offline"
-      : state === "error"
-        ? `${error![0]}: ${error![1].lastError ?? "paused"}`
-        : state === "stale"
-          ? "sync stale"
-          : state === "ok"
-            ? `synced ${ago(oldest, now)}`
-            : "connecting…";
+      : state === "limited"
+        ? `${source} rate limited${retry}`
+        : state === "error"
+          ? `${source}: ${error![1].paused ? "token rejected, click to retry" : error![1].lastError}${retry}`
+          : state === "stale"
+            ? "sync stale"
+            : state === "ok"
+              ? `synced ${ago(oldest, now)}`
+              : "connecting…";
 
   if (!work.key) return null;
   const workToggle = (
@@ -116,7 +126,7 @@ export function TaskHubSidebarBar({ work }: { work: WorkScope }) {
           className={cn(
             "size-1.5 shrink-0 rounded-full",
             state === "ok" && "bg-success",
-            state === "stale" && "bg-warning",
+            (state === "stale" || state === "limited") && "bg-warning",
             (state === "error" || state === "offline") && "bg-destructive",
             (state === "loading" || busy) && "animate-pulse bg-muted-foreground",
           )}
@@ -125,7 +135,7 @@ export function TaskHubSidebarBar({ work }: { work: WorkScope }) {
           className={cn(
             "truncate",
             state === "error" && "text-destructive",
-            state === "stale" && "text-warning",
+            (state === "stale" || state === "limited") && "text-warning",
           )}
         >
           {busy ? "syncing…" : label}

@@ -23,8 +23,6 @@ export interface MrSummary {
   pipeline: string | null;
   unresolved: number;
   approved: boolean | null;
-  approvalsGiven: number | null;
-  approvalsRequired: number | null;
   needsRebase: boolean;
   labels: string[];
 }
@@ -46,33 +44,9 @@ export interface TaskSummary {
   suggestions: number;
   needsAttention: boolean;
 }
-export interface Job {
-  id: number;
-  name: string;
-  stage: string;
-  status: string;
-  duration: number | null;
-  url: string;
-  failureSummary: string | null;
-}
-export interface Discussion {
-  id: string;
-  author: string;
-  body: string;
-  filePath: string | null;
-  line: number | null;
-  createdAt: string;
-  url: string;
-}
 export interface MrDetail extends MrSummary {
   linkSource: string;
-  behind: number | null;
-  additions: number | null;
-  deletions: number | null;
-  filesChanged: number | null;
-  jobs: Job[];
-  approvers: { username: string; name: string; approved: number }[];
-  discussions: Discussion[];
+  pipelineId: number | null;
   alsoIn: { gid: string; name: string }[];
   diffUrl: string;
 }
@@ -136,6 +110,8 @@ export interface SourceStatus {
   lastSuccessAt: string | null;
   lastError: string | null;
   paused: boolean;
+  rateLimited: boolean;
+  retryAt: string | null;
 }
 export interface SyncStatus {
   running: boolean;
