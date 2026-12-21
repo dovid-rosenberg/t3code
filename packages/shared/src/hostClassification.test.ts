@@ -50,6 +50,7 @@ describe("isPublicFaviconHost", () => {
       "printer.local",
       "localhost.localdomain",
       "api.internal",
+      "git.develop.example.com",
       "router.home.arpa",
       "home.arpa",
       "box.tailnet.ts.net",
