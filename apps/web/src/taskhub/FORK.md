@@ -49,7 +49,14 @@ T3 keeps that id. It never sends the draft.
 - ⌘\\: toggle the task strip
 - Palette: "Jump to task…", "Taskhub: Resync", "Taskhub: Show/Hide task panel"
 
-## Loading it into the desktop app
+## Running it
 
-`vp run dev:web`, then in T3 Code: View → Use Custom Frontend… and paste the
-Local URL. Copy is English only (not run through gt).
+This branch is the task layer on the T3 release the installed desktop app runs.
+Build with `vp build` in `apps/web`; both of these use the regular app's server,
+so they share its threads:
+
+- Mac app: View → Use Custom Frontend… and pick `apps/web/dist`.
+- Browser: taskhub serves the same folder on port 5733 (`ui` in its config).
+
+When the app updates, move these commits onto the matching release tag and
+rebuild. Copy is English only (not run through gt).

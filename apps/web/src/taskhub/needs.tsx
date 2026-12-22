@@ -43,7 +43,6 @@ const ICON: Record<Need["kind"], [LucideIcon, string]> = {
 const AGENT_NEEDS: Partial<Record<ThreadListStatus, string>> = {
   approval: "Agent needs your approval",
   input: "Agent asked you a question",
-  action: "Agent waits for something only you can do",
   request: "A guest message waits for you",
   failed: "Agent run failed",
   limited: "Agent hit a usage limit",
