@@ -44,6 +44,44 @@ export interface TaskSummary {
   suggestions: number;
   needsAttention: boolean;
 }
+/** One thing waiting on you. The key changes when the thing itself does. */
+export interface Need {
+  key: string;
+  kind: "pipeline" | "comments" | "rebase" | "merge" | "suggestion" | "unblocked" | "moved";
+  taskGid: string;
+  text: string;
+  url: string | null;
+  count?: number;
+}
+export interface StartPlan {
+  name: string;
+  branch: string;
+  repos: {
+    project: string;
+    label: string;
+    worktree: { path: string; branch: string | null } | null;
+  }[];
+  brief: { name: string; url: string | null; notes: string };
+}
+export interface StartResult {
+  project: string;
+  label: string;
+  path: string | null;
+  error: string | null;
+}
+export interface CleanupPlan {
+  allMerged: boolean;
+  worktrees: {
+    path: string;
+    label: string;
+    branch: string | null;
+    merged: boolean;
+    blockers: string[];
+    onlyHere: string[];
+  }[];
+  dbs: string[];
+  slot: number | null;
+}
 export interface MrDetail extends MrSummary {
   linkSource: string;
   pipelineId: number | null;
@@ -132,6 +170,9 @@ export interface TasksPayload {
   branches: Record<string, string>;
   /** Tasks whose feature is running (or starting / crashed), by task gid. */
   runs: Record<string, RunSummary>;
+  needs: Need[];
+  /** Fully merged tasks with worktrees or databases left on this machine. */
+  cleanup: { taskGid: string; name: string }[];
   sync: SyncStatus;
 }
 export interface ThreadRefInput {
