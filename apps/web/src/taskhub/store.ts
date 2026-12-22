@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { notifyNeeds } from "./notify";
 import { TASKHUB_URL, th, type TaskDetail, type TasksPayload, type ThreadRefInput } from "./api";
 
 interface Prefs {
@@ -45,10 +46,18 @@ let started = false;
 let refreshTimer: ReturnType<typeof setTimeout> | null = null;
 const watchedDetails = new Set<string>();
 
+let openNeed: (taskGid: string, url: string | null) => void = (_gid, url) =>
+  void (url && window.open(url, "_blank", "noopener"));
+/** How a clicked notification opens its task. */
+export function onNewNeeds(open: typeof openNeed) {
+  openNeed = open;
+}
+
 export async function refreshTasks() {
   try {
     const data = await th<TasksPayload>("GET", "/tasks");
     useTaskHub.setState({ data, online: true });
+    notifyNeeds(data, (gid, url) => openNeed(gid, url));
   } catch {
     useTaskHub.setState({ online: false });
   }

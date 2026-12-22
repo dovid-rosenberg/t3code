@@ -20,6 +20,7 @@ import {
   type Suggestion,
   type TaskDetail,
 } from "./api";
+import { CleanupPanel } from "./cleanup";
 import { prompts } from "./prompts";
 import { resolveTask, useIsWorkThread, type ThreadLike } from "./resolve";
 import { TaskSearch } from "./search";
@@ -132,6 +133,7 @@ const RUN_LABEL: Record<RunState, string> = {
 
 function TaskStrip({ task, thread, send }: { task: TaskDetail; thread: ThreadLike; send: Send }) {
   const openPages = useOpenTaskPages(task, thread);
+  const canClean = useTaskHub((s) => !!s.data?.cleanup.some((c) => c.taskGid === task.gid));
   const worktree =
     thread.worktreePath ?? task.threads.find((t) => t.worktreePath)?.worktreePath ?? null;
   const servicesUp = task.services.filter((s) => s.state === "running").length;
@@ -204,8 +206,15 @@ function TaskStrip({ task, thread, send }: { task: TaskDetail; thread: ThreadLik
         {task.stage === "test" && !task.done ? (
           <Chip onClick={() => send(prompts.qaHandoff(task))}>Draft the QA handoff</Chip>
         ) : null}
-        {task.done ? (
-          <Chip onClick={() => send(prompts.cleanup(task))}>Clean up this task</Chip>
+        {canClean ? (
+          <Popover>
+            <PopoverTrigger render={<button type="button" className={STRIP_BUTTON} />}>
+              Merged: clean up ▾
+            </PopoverTrigger>
+            <PopoverPopup align="start" padding="compact" width="lg">
+              <CleanupPanel gid={task.gid} />
+            </PopoverPopup>
+          </Popover>
         ) : null}
       </div>
     </>

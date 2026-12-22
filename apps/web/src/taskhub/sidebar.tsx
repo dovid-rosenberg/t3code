@@ -6,6 +6,7 @@ import { type CSSProperties, useEffect, useState } from "react";
 import { cn } from "~/lib/utils";
 import type { MrSummary, RunSummary, TaskSummary, TasksPayload } from "./api";
 import { FromAsanaTask } from "./fromAsana";
+import { TaskHubNeeds } from "./needs";
 import { isWorkRoot, resolveTask, useIsWorkThread, type ThreadLike } from "./resolve";
 import { resync, startTaskHub, useTaskHub } from "./store";
 
@@ -46,7 +47,7 @@ export function useTaskHubWorkScope(
 }
 
 /**
- * Sidebar header strip. Off work: just the Work switch, so the rest of T3 stays stock.
+ * Sidebar header strip. Off work: the Work switch and what needs you, so the rest of T3 stays stock.
  * On work: sync health, attention filter, grouping toggle, start-from-task.
  */
 const SOURCE_NAMES = { asana: "Asana", gitlab: "GitLab" };
@@ -106,7 +107,10 @@ export function TaskHubSidebarBar({ work }: { work: WorkScope }) {
   );
   if (!work.active)
     return (
-      <div className="flex justify-end px-2 pt-1 text-muted-foreground text-xs">{workToggle}</div>
+      <div className="flex items-center justify-end gap-1 px-2 pt-1 text-muted-foreground text-xs">
+        {data ? <TaskHubNeeds data={data} /> : null}
+        {workToggle}
+      </div>
     );
 
   return (
@@ -141,6 +145,7 @@ export function TaskHubSidebarBar({ work }: { work: WorkScope }) {
           {busy ? "syncing…" : label}
         </span>
       </button>
+      {data ? <TaskHubNeeds data={data} /> : null}
       <IconToggle
         on={prefs.attention}
         title="Show only threads that need attention"

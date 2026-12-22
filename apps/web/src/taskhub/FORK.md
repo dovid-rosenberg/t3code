@@ -33,6 +33,16 @@ By thread id first (`taskhub link` sends `$T3CODE_THREAD_ID`; the panel's picker
 links the open thread), then branch, worktree, and an MR's source branch.
 Threads in a multi-repo folder have no branch in T3, so the id is what links them.
 
+## Needs, start, clean up
+
+The inbox button in the sidebar bar (`needs.tsx`) lists taskhub's `needs` plus T3
+threads whose agent waits on you. `notify.ts` sends Mac notifications for new
+taskhub needs only: T3 already sends its own for agents. Both follow T3's
+notification setting, and neither works while no window is open.
+
+"+ Start work" (`fromAsana.tsx`) links the draft's thread id before it is sent;
+T3 keeps that id. It never sends the draft.
+
 ## Keys
 
 - ⌘⇧Y: resync (⌘⇧R is T3's Force Reload)
